@@ -159,13 +159,16 @@ def _norm_path(raw_path: str) -> str:
             "bad_characters",
             "a control, zero-width or bidi-override character (possibly percent-encoded, such as %00) in the path",
         )
-    out: list[str] = []
+    # Dot segments are resolved as in RFC 3986, where an empty segment ("//") is a real segment that ".." removes.
+    # Servers that merge slashes first resolve the same path differently, so a ".." that would remove one is rejected.
+    kept: list[str] = []
     for seg in path.split("/")[1:] if path.startswith("/") else path.split("/"):
         if seg == "..":
-            if out:
-                out.pop()
-        elif seg not in ("", "."):
-            out.append(_strict_unquote(seg))
+            if kept and not kept.pop():
+                raise UrlRejected("ambiguous_path", "'..' after an empty segment ('//') is read differently by servers")
+        elif seg != ".":
+            kept.append(seg)
+    out = [_strict_unquote(seg) for seg in kept if seg]
     trailing = path.endswith("/") or path.endswith("/.") or path.endswith("/..")
     return "/" + "/".join(out) + ("/" if trailing and out else "")
 
@@ -230,6 +233,8 @@ def canonicalize(url: str, *, allow_wrappers: bool = False, _depth: int = 0) -> 
     embedded: list[Canon] = []
     for _k, v in parse_qsl(query, keep_blank_values=False):
         v = _peel(v.strip())
+        # browsers read "\\" as "/" and drop tabs and newlines, so "/\\evil.example" is a redirect off the site
+        v = re.sub(r"[\t\r\n]", "", v).replace("\\", "/")
         if _URLISH.match(v) and _depth < 2:
             try:
                 embedded.append(canonicalize("https:" + v if v.startswith("//") else v, _depth=_depth + 1))

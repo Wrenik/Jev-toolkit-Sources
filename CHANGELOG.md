@@ -6,6 +6,11 @@ change behaviour; they are listed here.
 
 ## [Unreleased]
 
+### Fixed
+- `..` after an empty path segment (`/private//../x`) no longer slips past a deny rule; it is rejected (`url_ambiguous_path`).
+- Open redirect values written with backslashes (`?url=/%5Cevil.example`) are recognised.
+- The CLI writes UTF-8, so `fetch` works when piped on Windows.
+
 ## [0.1.0] - unreleased
 
 ### Round 2

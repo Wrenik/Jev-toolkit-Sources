@@ -284,6 +284,9 @@ def cmd_demo(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     global VAR, DEFAULT_POLICY
+    for stream in (sys.stdout, sys.stderr):  # a Windows pipe defaults to the ANSI code page; page text is Unicode
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     VAR = var_path()
     DEFAULT_POLICY = VAR / "sources-policy.toml"
     ap = argparse.ArgumentParser(prog="jev_sources", description="Only approved sources may back an answer.")

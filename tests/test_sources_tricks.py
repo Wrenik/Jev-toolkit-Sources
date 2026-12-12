@@ -6,6 +6,9 @@ code that must reject it. Hosts use the reserved .example/.test names; none of t
 """
 
 import copy
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -13,6 +16,7 @@ from jev_sources.__main__ import main
 from jev_sources.engine import evaluate
 from jev_sources.explain import explain
 from jev_sources.policy import PolicyError, load_policy, parse_policy
+from jev_sources.urlcanon import UrlRejected, canonicalize
 
 BASE = {
     "policy": {"name": "tricks", "version": "1.0.0"},
@@ -192,3 +196,35 @@ def test_explain_command_runs(tmp_path, capsys):
     main(["init", "docs-only", "--out", str(out)])
     assert main(["explain", "https://docs.python.org/3/library/json.html", "--policy", str(out)]) == 0
     assert "ALLOWED by python-docs" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://lagen.example/private//../x",
+        "https://lagen.example/private//%2e%2e/x",
+        "https://lagen.example/a//b/../../c",
+        "https://lagen.example//..",
+    ],
+)
+def test_dot_dot_over_an_empty_segment_is_rejected(url):
+    with pytest.raises(UrlRejected) as e:
+        canonicalize(url)
+    assert e.value.code == "ambiguous_path"
+
+
+@pytest.mark.parametrize("value", ["/%5Cevil.example", "%5C%5Cevil.example", "https:%5C%5Cevil.example", "/%09/evil.example"])
+def test_backslash_open_redirect_is_seen(value):
+    c = canonicalize(f"https://lagen.example/go?url={value}")
+    assert [e.host for e in c.embedded] == ["evil.example"]
+
+
+def test_cli_output_is_utf8_when_piped(tmp_path):
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "JEV_HOME": str(tmp_path)}
+    code = (
+        "import sys; from jev_sources import __main__ as m; "
+        "m.PROMPT = 'snow \\u2603'; sys.exit(m.main(['prompt']))"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert "\u2603" in r.stdout.decode("utf-8")
