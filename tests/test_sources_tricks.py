@@ -213,7 +213,9 @@ def test_dot_dot_over_an_empty_segment_is_rejected(url):
     assert e.value.code == "ambiguous_path"
 
 
-@pytest.mark.parametrize("value", ["/%5Cevil.example", "%5C%5Cevil.example", "https:%5C%5Cevil.example", "/%09/evil.example"])
+@pytest.mark.parametrize(
+    "value", ["/%5Cevil.example", "%5C%5Cevil.example", "https:%5C%5Cevil.example", "/%09/evil.example"]
+)
 def test_backslash_open_redirect_is_seen(value):
     c = canonicalize(f"https://lagen.example/go?url={value}")
     assert [e.host for e in c.embedded] == ["evil.example"]
@@ -221,10 +223,7 @@ def test_backslash_open_redirect_is_seen(value):
 
 def test_cli_output_is_utf8_when_piped(tmp_path):
     env = {**os.environ, "PYTHONIOENCODING": "cp1252", "JEV_HOME": str(tmp_path)}
-    code = (
-        "import sys; from jev_sources import __main__ as m; "
-        "m.PROMPT = 'snow \\u2603'; sys.exit(m.main(['prompt']))"
-    )
+    code = "import sys; from jev_sources import __main__ as m; m.PROMPT = 'snow \\u2603'; sys.exit(m.main(['prompt']))"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, env=env)
     assert r.returncode == 0, r.stderr
     assert "\u2603" in r.stdout.decode("utf-8")
